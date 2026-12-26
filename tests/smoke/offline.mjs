@@ -1,16 +1,17 @@
 // Smoke test: runs PolyKnow's modules in jsdom with local files served to fetch.
-import { JSDOM } from 'jsdom';
+import { JSDOM, ResourceLoader } from 'jsdom';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ROOT = process.argv[2];
 const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
-const dom = new JSDOM(html, { url: 'https://example.test/', pretendToBeVisual: true });
+class Local extends ResourceLoader { fetch(url) { const p = join(ROOT, url.replace(/^https:\/\/example\.test\//, '')); if (url.includes('/js/') || !existsSync(p)) return Promise.resolve(Buffer.from('')); return Promise.resolve(readFileSync(p)); } }
+const dom = new JSDOM(html.replace(/<script type="module"[^>]*><\/script>/, '').replace(/<link rel="stylesheet" href="https:[^>]*>/, ''), { url: 'https://example.test/', pretendToBeVisual: true, runScripts: 'dangerously', resources: new Local() });
 const { window } = dom;
 const errors = [];
 window.console.error = (...a) => { errors.push(a.map(String).join(' ')); };
 window.addEventListener('error', (e) => errors.push('window error: ' + e.message));
-for (const k of ['window', 'document', 'localStorage', 'location', 'navigator', 'HTMLElement', 'Node', 'NodeFilter', 'MutationObserver', 'getComputedStyle', 'MessageEvent', 'Event', 'KeyboardEvent']) {
+for (const k of ['DOMParser', 'window', 'document', 'localStorage', 'location', 'navigator', 'HTMLElement', 'Node', 'NodeFilter', 'MutationObserver', 'getComputedStyle', 'MessageEvent', 'Event', 'KeyboardEvent']) {
   try { globalThis[k] = window[k]; } catch (e) { Object.defineProperty(globalThis, k, { value: window[k], configurable: true }); }
 }
 globalThis.window = window;

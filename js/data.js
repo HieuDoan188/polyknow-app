@@ -2,14 +2,21 @@
 // person's own books (from Drive, written by Claude, sentence packs).
 import { S, getContent } from './store.js';
 import { createGraph, addVectors, addBook } from './core/graph.js';
-import { txtBlocks, mdBlocks, chapters as splitChapters } from './core/text.js';
+import { txtBlocks, mdBlocks, htmlBlocks, chapters as splitChapters } from './core/text.js';
+import { buildGraph, htmlToText } from './core/build-graph.js';
+import { blockText } from './core/text.js';
 import * as Drive from './drive.js';
 
 export const D = {
   langIndex: [], lang: {}, basics: {}, catalog: [], graph: null, stop: new Set(), generic: new Set(),
   book: {}, // id -> {title, chapters}
   ready: false,
+  graphState: 'none', // none | building | ready
+  graphMsg: '',
 };
+const graphSubs = new Set();
+export function onGraph(fn) { graphSubs.add(fn); return () => graphSubs.delete(fn); }
+function graphEmit() { graphSubs.forEach((f) => { try { f(); } catch (e) { console.error(e); } }); }
 
 export async function fetchJson(url, onBytes) {
   const res = await fetch(url);
@@ -41,6 +48,77 @@ export const CATS = {
   ai: { name: 'Claude soạn cho bạn', c: 'var(--c7)' },
 };
 
+// Library books come either pre-built (data/library/books, from scripts/build_library.py)
+// or as Tủ sách Quick Learning's own files (data/ql), converted in the browser.
+const bookUrls = (id) => ['data/library/books/' + id + '.json', 'data/ql/' + id + '.json'];
+const abs = (u) => new URL(u, location.href).href;
+
+function useGraph(g) {
+  D.graph = createGraph(g, D.stop);
+  for (const id in S.books) {
+    const b = S.books[id];
+    if (!b.del && b.vec && b.vec.length && !b.vstale) addVectors(D.graph, id, b.vec);
+  }
+}
+
+// Links one of the person's own books into the graph and keeps its vectors.
+// Before the library's graph exists, vectors would be poor, so they wait.
+export function linkOwn(id, chapters) {
+  const b = S.books[id];
+  if (!b) return;
+  if (D.graphState !== 'ready') { S.books[id] = Object.assign({}, b, { vstale: 1, t: Date.now() }); return; }
+  const vec = addBook(D.graph, id, chapters);
+  const nb = Object.assign({}, b, { vec, chapters: chapters.length, toc: chapters.map((c) => c.t), t: Date.now() });
+  delete nb.vstale;
+  S.books[id] = nb;
+}
+
+async function relinkStale() {
+  let any = false;
+  for (const id in S.books) {
+    const b = S.books[id];
+    if (b.del || !b.vstale) continue;
+    let chs = D.book[id] && D.book[id].chapters;
+    if (!chs && b.kind === 'ai') chs = ((await getContent(id, b.chapters)) || []).filter(Boolean);
+    if (chs && chs.length) { linkOwn(id, chs); any = true; }
+  }
+  if (any) (await import('./store.js')).save('books');
+}
+
+function graphSig() { return 'graph:' + D.catalog.map((b) => b.id + ':' + b.chapters).join('|'); }
+
+function buildInBackground() {
+  if (!D.catalog.length || D.graphState === 'building') return;
+  D.graphState = 'building';
+  D.graphMsg = 'Đang dựng mạng kiến thức lần đầu…';
+  graphEmit();
+  const sig = graphSig();
+  const done = async (g) => { cachePut(sig, g); useGraph(g); D.graphState = 'ready'; D.graphMsg = ''; await relinkStale(); graphEmit(); };
+  const books = D.catalog.map((b) => ({ id: b.id, urls: bookUrls(b.id).map(abs) }));
+  let w = null;
+  try { w = new Worker(new URL('./graph-worker.js', import.meta.url), { type: 'module' }); } catch (e) { w = null; }
+  const fallback = async () => {
+    // no worker: build on the main thread
+    const chapters = [];
+    for (const b of books) {
+      let d = null;
+      for (const u of b.urls) { try { d = await fetchJson(u); break; } catch (e) { /* next */ } }
+      if (d) d.chapters.forEach((c, j) => chapters.push({ key: b.id + '#' + j, book: b.id, text: (c.t || '') + '\n' + (c.html != null ? htmlToText(c.html) : (c.b || []).map(blockText).join('\n')) }));
+    }
+    done(buildGraph(chapters, D.stop, D.generic));
+  };
+  if (!w) { fallback(); return; }
+  w.onmessage = (e) => {
+    const m = e.data || {};
+    if (m.progress) { D.graphMsg = 'Đang dựng mạng kiến thức lần đầu… ' + m.progress + '/' + m.total + ' sách'; graphEmit(); }
+    if (m.step === 'links') { D.graphMsg = 'Đang nối các chương với nhau…'; graphEmit(); }
+    if (m.graph) { w.terminate(); done(m.graph); }
+    if (m.error) { w.terminate(); fallback(); }
+  };
+  w.onerror = () => { w.terminate(); fallback(); };
+  w.postMessage({ books, stopUrl: abs('data/stopwords.json'), genericUrl: abs('data/generic-terms.json') });
+}
+
 export async function init(onBytes) {
   const [idx, stop, generic] = await Promise.all([
     fetchJson('data/lang/index.json'),
@@ -55,12 +133,12 @@ export async function init(onBytes) {
   try { D.catalog = await fetchJson('data/library/catalog.json'); } catch (e) { D.catalog = []; }
   let g = null;
   try { g = await fetchJson('data/library/graph.json', onBytes); } catch (e) { g = null; }
-  D.graph = createGraph(g, D.stop);
-  for (const id in S.books) {
-    const b = S.books[id];
-    if (!b.del && b.vec && b.vec.length) addVectors(D.graph, id, b.vec);
-  }
+  if (!g) g = await cacheGet(graphSig());
+  useGraph(g);
+  D.graphState = g || !D.catalog.length ? 'ready' : 'none';
   D.ready = true;
+  if (D.graphState === 'ready') relinkStale();
+  if (!g) setTimeout(buildInBackground, 300);
 }
 
 // ---------- sentence decks ----------
@@ -74,21 +152,42 @@ export function langMeta(id) {
   return b && vn(b);
 }
 
+// LangTrack's own data files register themselves on window.LT_BOOKS / LT_BASICS.
+const scripts = {};
+function loadScript(src) {
+  if (!scripts[src]) scripts[src] = new Promise((res, rej) => {
+    const el = document.createElement('script');
+    el.src = src; el.onload = res; el.onerror = () => rej(new Error(src));
+    document.head.appendChild(el);
+  });
+  return scripts[src];
+}
+const LT_FILE = { 'zh-CN': 'zh' };
+
 export async function loadLang(id) {
   if (D.lang[id]) return D.lang[id];
   const own = S.books[id];
   if (own && own.kind === 'pack') {
     const chs = (await getContent(id, own.chapters)) || [];
     D.lang[id] = Object.assign({}, own, { chapters: chs.filter(Boolean) });
-  } else {
-    D.lang[id] = await fetchJson('data/lang/books/' + id + '.json');
+    return D.lang[id];
+  }
+  try { D.lang[id] = await fetchJson('data/lang/books/' + id + '.json'); } catch (e) {
+    await loadScript('data/lt/books/' + id + '.js');
+    D.lang[id] = (window.LT_BOOKS || []).find((b) => b.id === id);
+    if (!D.lang[id]) throw new Error('book ' + id);
   }
   return D.lang[id];
 }
 
 export async function loadBasics(lang) {
   if (D.basics[lang] !== undefined) return D.basics[lang];
-  try { D.basics[lang] = await fetchJson('data/lang/basics/' + lang + '.json'); } catch (e) { D.basics[lang] = null; }
+  try { D.basics[lang] = await fetchJson('data/lang/basics/' + lang + '.json'); } catch (e) {
+    try {
+      await loadScript('data/lt/basics/' + (LT_FILE[lang] || lang) + '.js');
+      D.basics[lang] = (window.LT_BASICS || {})[lang] || null;
+    } catch (e2) { D.basics[lang] = null; }
+  }
   return D.basics[lang];
 }
 
@@ -175,16 +274,21 @@ export async function loadBook(id) {
     }
     D.book[id] = { title: own.title, chapters: chs };
     // first read: link it into the graph and remember its vectors
-    if (!own.vec || own.chapters !== chs.length) {
-      const vec = addBook(D.graph, id, chs);
-      S.books[id] = Object.assign({}, own, { vec, chapters: chs.length, toc: chs.map((c) => c.t), t: Date.now() });
+    if (!own.vec || own.vstale || own.chapters !== chs.length) {
+      linkOwn(id, chs);
       (await import('./store.js')).save('books');
     }
   } else if (own && own.kind === 'ai') {
     const chs = ((await getContent(id, own.chapters)) || []).filter(Boolean);
     D.book[id] = { title: own.title, chapters: chs };
   } else {
-    D.book[id] = await fetchJson('data/library/books/' + id + '.json');
+    let d = null;
+    try { d = await fetchJson(bookUrls(id)[0]); } catch (e) {
+      const raw = await fetchJson(bookUrls(id)[1]);
+      const meta = D.catalog.find((b) => b.id === id) || {};
+      d = { slug: id, title: meta.title || id, chapters: raw.chapters.map((c) => ({ t: c.t || '', g: c.g || '', b: htmlBlocks(c.html) })) };
+    }
+    D.book[id] = d;
   }
   return D.book[id];
 }

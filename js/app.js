@@ -1,6 +1,6 @@
 // PolyKnow: one daily review queue for many languages + a linked knowledge library.
 import { S, sync, onChange, startSync } from './store.js';
-import { init, D } from './data.js';
+import { init, D, onGraph } from './data.js';
 import { $, $$, ICON, esc } from './ui.js';
 import * as Today from './views/today.js';
 import * as Study from './views/study.js';
@@ -59,6 +59,12 @@ function paintSync() {
   t.textContent = sync.state === 'synced' ? 'Đã lưu vào tài khoản' : sync.state === 'loading' ? 'Đang tải từ tài khoản' : sync.state === 'error' ? 'Chưa lưu được' : 'Lưu trên máy này';
   el.title = sync.error || (sync.db ? 'Tiến độ đồng bộ giữa các thiết bị qua tài khoản claude.ai' : 'Mở trong claude.ai để đồng bộ giữa các thiết bị');
 }
+
+onGraph(() => {
+  const m = document.getElementById('graphMsg');
+  if (m) m.textContent = D.graphMsg;
+  if (D.graphState === 'ready' && current && current.graph) current.graph();
+});
 
 onChange((what) => {
   paintSync();

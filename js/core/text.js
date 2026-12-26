@@ -203,3 +203,61 @@ export function toMarkdown(book) {
   }
   return md.join('\n');
 }
+
+// ---------- HTML (Quick Learning chapters) -> blocks, browser only ----------
+const SKIP = new Set(['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'SCRIPT', 'STYLE', 'SVG', 'IMG', 'IFRAME', 'OBJECT']);
+const FLAG = { STRONG: 1, B: 1, EM: 2, I: 2, CODE: 4 };
+
+function mergeRuns(acc) {
+  const out = [];
+  for (const [t0, f] of acc) {
+    const t = t0.replace(/[ \t\r\f\v]+/g, ' ');
+    if (!t) continue;
+    if (out.length && (out[out.length - 1][1] || 0) === f) out[out.length - 1][0] += t;
+    else out.push([t, f]);
+  }
+  if (out.length) { out[0][0] = out[0][0].replace(/^\s+/, ''); out[out.length - 1][0] = out[out.length - 1][0].replace(/\s+$/, ''); }
+  return out.filter((r) => r[0]).map((r) => (r[1] ? r : [r[0]]));
+}
+
+function inlineRuns(el, flags = 0, acc = [], stopAt) {
+  for (const n of el.childNodes) {
+    if (n.nodeType === 3) acc.push([n.nodeValue, flags]);
+    else if (n.nodeType === 1 && !SKIP.has(n.tagName) && !(stopAt && stopAt.has(n.tagName))) {
+      if (n.tagName === 'BR') acc.push(['\n', flags]);
+      else inlineRuns(n, flags | (FLAG[n.tagName] || 0), acc, stopAt);
+    }
+  }
+  return acc;
+}
+
+export function htmlBlocks(html) {
+  const doc = new DOMParser().parseFromString('<!DOCTYPE html><body>' + String(html || '') + '</body>', 'text/html');
+  const out = [];
+  const push = (k, el, stopAt) => { const r = mergeRuns(inlineRuns(el, 0, [], stopAt)); if (r.length) out.push({ k, r }); };
+  const LISTS = new Set(['UL', 'OL']);
+  function walk(el, quote) {
+    for (const n of el.childNodes) {
+      if (n.nodeType === 3) { if (n.nodeValue.trim()) out.push({ k: quote ? 'quote' : 'p', r: mergeRuns([[n.nodeValue, 0]]) }); continue; }
+      if (n.nodeType !== 1 || SKIP.has(n.tagName)) continue;
+      const t = n.tagName;
+      if (/^H[1-6]$/.test(t)) push(t === 'H1' ? 'h2' : +t[1] >= 4 ? 'h4' : t.toLowerCase(), n);
+      else if (t === 'P') push(quote ? 'quote' : 'p', n);
+      else if (LISTS.has(t)) {
+        for (const li of n.children) {
+          if (li.tagName !== 'LI') continue;
+          push(t === 'OL' ? 'oli' : 'li', li, LISTS);
+          for (const sub of li.children) if (LISTS.has(sub.tagName)) walk({ childNodes: [sub] }, quote);
+        }
+      } else if (t === 'BLOCKQUOTE') walk(n, true);
+      else if (t === 'PRE') { const x = n.textContent.replace(/^\n+|\n+$/g, ''); if (x.trim()) out.push({ k: 'pre', x }); }
+      else if (t === 'TABLE') {
+        const rows = [...n.querySelectorAll('tr')].map((tr) => [...tr.children].map((c) => c.textContent.replace(/\s+/g, ' ').trim())).filter((r) => r.some(Boolean));
+        if (rows.length) out.push(n.querySelector('tr th') ? { k: 'table', rows, head: 1 } : { k: 'table', rows });
+      } else if (FLAG[t] || t === 'SPAN' || t === 'A') push(quote ? 'quote' : 'p', n);
+      else walk(n, quote);
+    }
+  }
+  walk(doc.body, false);
+  return out;
+}

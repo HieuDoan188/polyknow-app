@@ -338,6 +338,13 @@ export function renderReader(app) {
   }
 
   function sidePanels() {
+    if (!app.querySelector('#rel')) return;
+    if (D.graphState !== 'ready') {
+      app.querySelector('#rel').innerHTML = '<p class="small muted" style="margin:0" id="graphMsg"></p>';
+      app.querySelector('#graphMsg').textContent = D.graphMsg || 'Đang dựng mạng kiến thức…';
+      app.querySelector('#cons').textContent = '';
+      return;
+    }
     const rel = related(D.graph, K(), 5);
     const lib = library();
     const box = app.querySelector('#rel');
@@ -557,6 +564,7 @@ export function renderReader(app) {
   }
 
   return {
+    graph() { if (book) sidePanels(); },
     leave() { hideBar(); if (io) io.disconnect(); if (driveTimer) { clearTimeout(driveTimer); driveTimer = null; pushDrive(false); } },
     key(e) {
       if (!book) return;

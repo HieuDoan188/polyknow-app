@@ -1,7 +1,7 @@
 // Making new knowledge with Claude: topic books for the library, sentence packs for languages.
 import { S, save, putContent, settings } from '../store.js';
-import { D, library } from '../data.js';
-import { addBook, bookLinks } from '../core/graph.js';
+import { D, library, linkOwn } from '../data.js';
+import { bookLinks } from '../core/graph.js';
 import { mdBlocks, toMarkdown } from '../core/text.js';
 import { esc, toast, renderBlocks, safeUrl } from '../ui.js';
 import * as AI from '../ai.js';
@@ -119,9 +119,9 @@ export function render(app) {
     if (g.sources && g.sources.length) chapters.push({ t: 'Nguồn tham khảo', g: '', b: g.sources.map((s) => ({ k: 'li', r: [[s.title + ' — ' + s.url]] })) });
     app.innerHTML = '<p class="muted">Đang lưu sách và nối vào mạng kiến thức…</p>';
     try { await putContent(id, chapters); } catch (e) { toast('Chưa lưu được nội dung lên tài khoản. Sách vẫn ở máy này.', 6000); }
-    const vec = addBook(D.graph, id, chapters);
     D.book[id] = { title: p.title, chapters };
-    S.books[id] = { kind: 'ai', title: p.title, desc: p.summary, abbr: p.title.split(/\s+/).slice(0, 3).join(' '), chapters: chapters.length, toc: chapters.map((c) => c.t), vec, topic: g.o.topic, t: Date.now() };
+    S.books[id] = { kind: 'ai', title: p.title, desc: p.summary, abbr: p.title.split(/\s+/).slice(0, 3).join(' '), chapters: chapters.length, toc: chapters.map((c) => c.t), topic: g.o.topic, t: Date.now() };
+    linkOwn(id, chapters);
     save('books');
     const links = bookLinks(D.graph, 0.15).filter((l) => l[0] === id || l[1] === id).slice(0, 5);
     const lib = library();

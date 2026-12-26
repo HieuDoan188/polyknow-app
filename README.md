@@ -28,7 +28,7 @@ mkdir library-src   # đặt <slug>.json của từng sách và _meta.json vào 
 npm run build:library
 ```
 
-Thiếu thư mục `data/library/`, app vẫn chạy: tủ sách lấy từ Drive và sách Claude soạn.
+Thiếu thư mục `data/library/`, app vẫn chạy: tủ sách lấy từ Drive và sách Claude soạn. Trong artifact, app đọc thẳng file gốc của Tủ sách ở `data/ql/` và dữ liệu LangTrack ở `data/lt/`, rồi tự dựng mạng kiến thức trên máy ở lần mở đầu.
 
 ## Kiểm tra
 

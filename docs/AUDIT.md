@@ -54,3 +54,10 @@ Giới hạn: chất lượng nội dung Claude viết chỉ kiểm được khi
 - Đồng bộ tài khoản: thẻ chia 4 tài liệu mỗi bộ (dưới giới hạn 256 KiB), nhật ký tách theo thiết bị, dữ liệu từ máy khác gộp đúng. **Đạt** (`tests/smoke/capabilities.mjs`).
 
 Giới hạn: hình dạng kết quả của connector Drive lấy theo Tủ sách cũ (đã chạy thật); tạo thư mục PolyKnow lần đầu chưa thử với Drive thật. PDF dài chỉ đọc được khoảng 80 trang đầu qua connector.
+
+## Bước 6 · Đóng gói và đăng app — ĐẠT, có giới hạn
+
+- Artifact mới "PolyKnow" chứa code của repo; dữ liệu câu và sách được **sao chép thẳng trên máy chủ** từ hai artifact LangTrack và Tủ sách (không đi qua tay, không sửa hai app cũ).
+- Vì sách ở dạng gốc (HTML theo chương), app chuyển sang khối chữ an toàn bằng DOMParser khi mở chương, và tự dựng mạng kiến thức trong Web Worker ở lần mở đầu (khoảng 1 giây trên máy tính khi chạy thử bằng Node, rồi lưu cache trên máy). Kết quả khớp bản dựng sẵn: cùng 83 mối nối, 82% chương liên quan top 3 trùng (`tests/smoke/buildparity`).
+- Chạy lại toàn bộ kịch bản thử trên đúng bố cục của artifact: đạt, không lỗi.
+- Chưa xem được giao diện thật trên trình duyệt (trình duyệt của phiên làm việc không mở được claude.ai), nên bố cục trên điện thoại cần Leo xem lần đầu.

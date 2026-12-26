@@ -55,6 +55,11 @@ function layout(nodes, links) {
 }
 
 export function render(app) {
+  if (D.graphState !== 'ready') {
+    app.innerHTML = '<h1>Mạng kiến thức</h1><p class="muted" id="graphMsg"></p><p class="small muted">Việc này chỉ chạy một lần trên máy này, mất khoảng nửa phút. Bạn có thể sang màn khác, app làm tiếp phía sau.</p>';
+    app.querySelector('#graphMsg').textContent = D.graphMsg || 'Đang chuẩn bị…';
+    return { graph: () => render(app) };
+  }
   const lib = library();
   const known = new Set(lib.map((b) => b.id));
   const links = bookLinks(D.graph, 0.3).filter((l) => known.has(l[0]) && known.has(l[1]));
@@ -112,10 +117,15 @@ export function render(app) {
   });
   app.querySelectorAll('.concepts > [data-t]').forEach(bindConcept);
   show(pick);
-  return null;
+  return { graph: () => render(app) };
 }
 
 export function renderConcept(app) {
+  if (D.graphState !== 'ready') {
+    app.innerHTML = '<p class="small"><a href="#graph">← Mạng kiến thức</a></p><p class="muted" id="graphMsg"></p>';
+    app.querySelector('#graphMsg').textContent = D.graphMsg || 'Đang chuẩn bị…';
+    return { graph: () => renderConcept(app) };
+  }
   const t = S.ui.concept;
   if (!t) { location.hash = 'graph'; return null; }
   const lib = library();
@@ -153,5 +163,5 @@ export function renderConcept(app) {
       btn.remove();
     } catch (e) { btn.disabled = false; btn.textContent = 'Claude tổng hợp qua các sách'; toast(AI.message(e)); }
   };
-  return null;
+  return { graph: () => renderConcept(app) };
 }

@@ -1,15 +1,16 @@
 // Smoke test with mocked claude.ai capabilities: db + user, Google Drive (mcp), Claude (sample).
-import { JSDOM } from 'jsdom';
+import { JSDOM, ResourceLoader } from 'jsdom';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ROOT = process.argv[2];
-const dom = new JSDOM(readFileSync(join(ROOT, 'index.html'), 'utf8'), { url: 'https://example.test/', pretendToBeVisual: true });
+class Local extends ResourceLoader { fetch(url) { const p = join(ROOT, url.replace(/^https:\/\/example\.test\//, '')); if (url.includes('/js/') || !existsSync(p)) return Promise.resolve(Buffer.from('')); return Promise.resolve(readFileSync(p)); } }
+const dom = new JSDOM(readFileSync(join(ROOT, 'index.html'), 'utf8').replace(/<script type="module"[^>]*><\/script>/, '').replace(/<link rel="stylesheet" href="https:[^>]*>/, ''), { url: 'https://example.test/', pretendToBeVisual: true, runScripts: 'dangerously', resources: new Local() });
 const { window } = dom;
 const errors = [];
 window.console.error = (...a) => errors.push(a.map((x) => (x && x.stack) || String(x)).join(' '));
 window.addEventListener('error', (e) => errors.push('window error: ' + e.message));
-for (const k of ['document', 'localStorage', 'location', 'navigator', 'HTMLElement', 'Node', 'NodeFilter', 'MutationObserver']) {
+for (const k of ['DOMParser', 'document', 'localStorage', 'location', 'navigator', 'HTMLElement', 'Node', 'NodeFilter', 'MutationObserver']) {
   try { globalThis[k] = window[k]; } catch (e) { Object.defineProperty(globalThis, k, { value: window[k], configurable: true }); }
 }
 globalThis.window = window;
@@ -117,7 +118,8 @@ check('drive book on shelf', await waitFor(() => window.document.querySelector('
 check('notes file in subfolder skipped', !S.books['drv-D2']);
 window.document.querySelector('[data-book="drv-D1"]').click();
 check('drive book read', await waitFor(() => $('#art') && /EC/.test($('#art').textContent)));
-check('drive book linked into graph', !!(S.books['drv-D1'].vec && S.books['drv-D1'].vec.length));
+check('drive book linked into graph', await waitFor(() => !!(S.books['drv-D1'].vec && S.books['drv-D1'].vec.length && !S.books['drv-D1'].vstale), 30000));
+await waitFor(() => window.document.querySelectorAll('#rel > div').length > 0, 3000);
 console.log('  related for drive book:', window.document.querySelectorAll('#rel > div').length, [...window.document.querySelectorAll('#rel > div > button:first-child')].map((b) => b.textContent.slice(0, 50)).join(' | '));
 $('#cnote').value = 'Nhớ đo EC mỗi sáng';
 $('#cnote').dispatchEvent(new window.Event('input'));
