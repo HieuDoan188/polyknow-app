@@ -1,0 +1,6 @@
+# Personal library content: built by scripts/build_library.py, published only inside the artifact
+data/library/
+library-src/
+node_modules/
+__pycache__/
+.DS_Store

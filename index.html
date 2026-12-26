@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PolyKnow</title>
+<meta name="claude:search" content="Ứng dụng học nhiều ngoại ngữ với thẻ ôn ngắt quãng FSRS và một hàng đợi ôn chung mỗi ngày, kèm tủ sách tri thức có liên kết giữa các chương. Người dùng ôn câu Hàn, Nhật, Trung, Nga, Tây Ban Nha, đọc sách, đánh dấu, ghi chú lưu lên Google Drive và nhờ Claude soạn sách chủ đề mới. Giao diện chữ đen trên nền trắng với mảng vàng bút dạ quang. Giống Anki kết hợp Obsidian và một thư viện đọc.">
+<meta name="theme-color" content="#ffe04a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='8' fill='%23ffe04a' stroke='%23151515' stroke-width='3'/%3E%3Cpath d='M10 22V10h6a4 4 0 0 1 0 8h-6' fill='none' stroke='%23151515' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#today"><i aria-hidden="true"></i>PolyKnow</a>
+  <nav class="nav" aria-label="Chính">
+    <a href="#today" data-nav="today">Hôm nay</a>
+    <a href="#langs" data-nav="langs">Ngôn ngữ</a>
+    <a href="#library" data-nav="library">Tủ sách</a>
+    <a href="#graph" data-nav="graph">Mạng kiến thức</a>
+    <a href="#settings" data-nav="settings">Cài đặt</a>
+  </nav>
+  <span class="sync" id="sync" title="Trạng thái lưu"><b></b><span>Đang mở</span></span>
+</header>
+<main id="app" tabindex="-1">
+  <div class="boot"><h2>PolyKnow đang mở</h2><p class="muted" id="bootMsg">Đang tải dữ liệu học và tủ sách…</p></div>
+</main>
+<nav class="tabs" aria-label="Chính">
+  <a href="#today" data-nav="today"><span data-i="today"></span>Hôm nay</a>
+  <a href="#langs" data-nav="langs"><span data-i="langs"></span>Ngôn ngữ</a>
+  <a href="#library" data-nav="library"><span data-i="lib"></span>Tủ sách</a>
+  <a href="#graph" data-nav="graph"><span data-i="graph"></span>Liên kết</a>
+  <a href="#settings" data-nav="settings"><span data-i="more"></span>Cài đặt</a>
+</nav>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

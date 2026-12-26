@@ -1,0 +1,11 @@
+{
+  "name": "polyknow-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Học đa ngôn ngữ với ôn ngắt quãng và tủ sách tri thức liên kết, đồng bộ Google Drive.",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build:library": "python3 -I scripts/build_library.py library-src data/library"
+  }
+}
